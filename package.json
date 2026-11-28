@@ -1,5 +1,5 @@
 {
-  "name": "anda-workspace",
+  "name": "anda",
   "version": "0.1.0",
   "private": true,
   "workspaces": [
@@ -15,5 +15,10 @@
   "devDependencies": {
     "@types/bun": "latest",
     "typescript": "^5.0.0"
+  },
+  "main": "./packages/anda/src/index.ts",
+  "types": "./packages/anda/src/index.ts",
+  "exports": {
+    ".": "./packages/anda/src/index.ts"
   }
 }
