@@ -1,0 +1,8 @@
+{
+  "name": "anda",
+  "version": "0.1.0",
+  "description": "Programs as graphs: atomic nodes connected declaratively by their outcomes.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts"
+}

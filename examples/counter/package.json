@@ -1,0 +1,10 @@
+{
+  "name": "counter",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./src/main.ts",
+  "dependencies": {
+    "anda": "workspace:*",
+    "anda-shared": "workspace:*"
+  }
+}

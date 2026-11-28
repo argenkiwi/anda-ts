@@ -1,0 +1,11 @@
+{
+  "name": "anda-shared",
+  "version": "0.1.0",
+  "description": "Code shared by the example graphs: ports, environments, and reusable nodes.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "dependencies": {
+    "anda": "workspace:*"
+  }
+}

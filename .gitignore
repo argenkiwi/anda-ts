@@ -1,0 +1,4 @@
+node_modules/
+.azk/
+dist/
+*.log

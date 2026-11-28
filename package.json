@@ -1,0 +1,19 @@
+{
+  "name": "anda-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "examples/*"
+  ],
+  "scripts": {
+    "test": "bun test",
+    "counter": "bun run examples/counter/src/main.ts",
+    "countdown": "bun run examples/countdown/src/main.ts",
+    "doubler": "bun run examples/doubler/src/main.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.0.0"
+  }
+}
