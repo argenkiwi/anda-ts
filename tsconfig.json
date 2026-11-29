@@ -3,12 +3,11 @@
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "types": ["bun-types"],
+    "types": ["bun"],
     "strict": true,
     "skipLibCheck": true,
     "noFallthroughCasesInSwitch": true,
     "noImplicitOverride": true,
-    "baseUrl": ".",
     "paths": {
       "anda": ["./packages/anda/src/index.ts"],
       "anda-shared": ["./examples/shared/src/index.ts"]

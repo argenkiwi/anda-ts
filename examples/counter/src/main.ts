@@ -8,7 +8,7 @@ import {
   TickNode,
 } from "anda-shared";
 import { State } from "./state";
-import defer * as stop from "./nodes/stop.ts"
+import defer * as stop from "./nodes/stop"
 
 /** Chance that COUNT moves to STOP after each tick. */
 export const STOP_PROBABILITY = 0.2;

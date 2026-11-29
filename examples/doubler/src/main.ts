@@ -8,8 +8,8 @@ import {
   TickNode,
 } from "anda-shared";
 import { State } from "./state";
-import defer * as remember from "./nodes/remember.ts"
-import defer * as diff from "./nodes/diff.ts"
+import defer * as remember from "./nodes/remember"
+import defer * as diff from "./nodes/diff"
 
 /** Chance that DOUBLE moves to DIFF after each tick. */
 export const STOP_PROBABILITY = 0.2;

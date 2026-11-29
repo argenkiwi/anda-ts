@@ -13,7 +13,7 @@
     "doubler": "bun run examples/doubler/src/main.ts"
   },
   "devDependencies": {
-    "@types/bun": "latest",
+    "@types/bun": "^1.4.5",
     "typescript": "^5.0.0"
   },
   "main": "./packages/anda/src/index.ts",

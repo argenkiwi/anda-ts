@@ -6,7 +6,7 @@ import {
   SystemEnv,
 } from "anda-shared";
 import { State } from "./state";
-import defer * as step from "./nodes/step.ts"
+import defer * as step from "./nodes/step"
 
 export const TICK_MS = 1000;
 
