@@ -8,6 +8,8 @@ import {
   TickNode,
 } from "anda-shared";
 import { State } from "./state";
+import defer * as remember from "./nodes/remember.ts"
+import defer * as diff from "./nodes/diff.ts"
 
 /** Chance that DOUBLE moves to DIFF after each tick. */
 export const STOP_PROBABILITY = 0.2;
@@ -24,7 +26,7 @@ export function doublerGraph<E extends Console & Clock & Chance>(): Graph<State,
         IoError: END,
       }),
       remember: node(
-        async () => new (await import("./nodes/remember")).RememberNode(),
+        async () => new remember.RememberNode(),
         { Done: "double" }
       ),
       double: node(
@@ -42,7 +44,7 @@ export function doublerGraph<E extends Console & Clock & Chance>(): Graph<State,
           }),
         { Continue: "double", Stop: "diff", Overflow: "diff" }
       ),
-      diff: node(async () => new (await import("./nodes/diff")).DiffNode(), {
+      diff: node(async () => new diff.DiffNode(), {
         Done: END,
       }),
     },

@@ -8,6 +8,7 @@ import {
   TickNode,
 } from "anda-shared";
 import { State } from "./state";
+import defer * as stop from "./nodes/stop.ts"
 
 /** Chance that COUNT moves to STOP after each tick. */
 export const STOP_PROBABILITY = 0.2;
@@ -32,7 +33,7 @@ export function counterGraph<E extends Console & Clock & Chance>(): Graph<State,
           }),
         { Continue: "count", Stop: "stop", Overflow: "stop" }
       ),
-      stop: node(async () => new (await import("./nodes/stop")).StopNode(), {
+      stop: node(async () => new stop.StopNode(), {
         Done: END,
       }),
     },

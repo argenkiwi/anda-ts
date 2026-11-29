@@ -6,6 +6,7 @@ import {
   SystemEnv,
 } from "anda-shared";
 import { State } from "./state";
+import defer * as step from "./nodes/step.ts"
 
 export const TICK_MS = 1000;
 
@@ -21,7 +22,7 @@ export function countdownGraph<E extends Console & Clock>(): Graph<State, E> {
       }),
       // Loaded on first use, so the module is only imported if reached.
       step: node(
-        async () => new (await import("./nodes/step")).StepNode(TICK_MS),
+        async () => new step.StepNode(TICK_MS),
         { Continue: "step", Done: END }
       ),
     },
