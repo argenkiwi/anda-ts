@@ -26,7 +26,7 @@ export function doublerGraph<E extends Console & Clock & Chance>(): Graph<State,
         IoError: END,
       }),
       remember: node(
-        async () => new remember.RememberNode(),
+        () => new remember.RememberNode(),
         { Done: "double" }
       ),
       double: node(

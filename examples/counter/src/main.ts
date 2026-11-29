@@ -33,7 +33,7 @@ export function counterGraph<E extends Console & Clock & Chance>(): Graph<State,
           }),
         { Continue: "count", Stop: "stop", Overflow: "stop" }
       ),
-      stop: node(async () => new stop.StopNode(), {
+      stop: node(() => new stop.StopNode(), {
         Done: END,
       }),
     },

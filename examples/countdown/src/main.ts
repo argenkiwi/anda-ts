@@ -22,7 +22,7 @@ export function countdownGraph<E extends Console & Clock>(): Graph<State, E> {
       }),
       // Loaded on first use, so the module is only imported if reached.
       step: node(
-        async () => new step.StepNode(TICK_MS),
+        () => new step.StepNode(TICK_MS),
         { Continue: "step", Done: END }
       ),
     },
