@@ -2,7 +2,7 @@ import { defineGraph, END, node, type Graph } from "anda";
 import {
   type Clock,
   type Console,
-  StartNode,
+  startNode,
   SystemEnv,
 } from "anda-shared";
 import { State } from "./state";
@@ -14,7 +14,7 @@ export function countdownGraph<E extends Console & Clock>(): Graph<State, E> {
   return defineGraph<State, E>()({
     entry: "start",
     nodes: {
-      start: node(() => new StartNode(), {
+      start: node(() => startNode(), {
         Empty: "step",
         Valid: "step",
         Invalid: "start",
@@ -22,7 +22,7 @@ export function countdownGraph<E extends Console & Clock>(): Graph<State, E> {
       }),
       // Loaded on first use, so the module is only imported if reached.
       step: node(
-        () => new step.StepNode(TICK_MS),
+        () => step.stepNode(TICK_MS),
         { Continue: "step", Done: END }
       ),
     },

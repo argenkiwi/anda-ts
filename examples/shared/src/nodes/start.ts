@@ -1,4 +1,4 @@
-import type { Node } from "anda";
+import type { NodeFn } from "anda";
 import type { Console } from "../ports";
 import type { Value } from "../value";
 
@@ -10,10 +10,12 @@ export type StartOutcome = "Empty" | "Valid" | "Invalid" | "IoError";
 /**
  * Prompts for the starting number.
  */
-export class StartNode<S extends Value = Value>
-  implements Node<S, Console, StartOutcome>
-{
-  async run(state: S, console: Console): Promise<[S, StartOutcome]> {
+export function startNode<S extends Value = Value>(): NodeFn<
+  S,
+  Console,
+  StartOutcome
+> {
+  return async (state, console) => {
     console.write(`Enter a starting number [${DEFAULT_START}]: `);
 
     let line: string;
@@ -40,5 +42,5 @@ export class StartNode<S extends Value = Value>
 
     console.writeLine(`'${text}' is not a valid number, please try again.`);
     return [state, "Invalid"];
-  }
+  };
 }

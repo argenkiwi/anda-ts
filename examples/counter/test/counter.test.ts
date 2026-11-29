@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_START, ScriptedEnv } from "anda-shared";
 import { counterGraph, TICK_MS } from "../src/main";
-import { StopNode } from "../src/nodes/stop";
+import { stopNode } from "../src/nodes/stop";
 import { State } from "../src/state";
 
 describe("counter program", () => {
-  test("StopNode prints final count and is done", () => {
+  test("stopNode prints final count and is done", async () => {
     const env = new ScriptedEnv("", []);
-    const [state, outcome] = new StopNode().run(new State(9), env);
+    const [state, outcome] = await stopNode()(new State(9), env);
     expect(state.count).toBe(9);
     expect(outcome).toBe("Done");
     expect(env.lines()).toEqual(["Final count: 9"]);

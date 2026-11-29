@@ -3,9 +3,9 @@ import {
   type Chance,
   type Clock,
   type Console,
-  StartNode,
+  startNode,
   SystemEnv,
-  TickNode,
+  tickNode,
 } from "anda-shared";
 import { State } from "./state";
 import defer * as stop from "./nodes/stop"
@@ -18,7 +18,7 @@ export function counterGraph<E extends Console & Clock & Chance>(): Graph<State,
   return defineGraph<State, E>()({
     entry: "start",
     nodes: {
-      start: node(() => new StartNode(), {
+      start: node(() => startNode(), {
         Empty: "count",
         Valid: "count",
         Invalid: "start",
@@ -26,14 +26,14 @@ export function counterGraph<E extends Console & Clock & Chance>(): Graph<State,
       }),
       count: node(
         () =>
-          new TickNode({
+          tickNode({
             op: (n) => (n >= Number.MAX_SAFE_INTEGER ? null : n + 1),
             delayMs: TICK_MS,
             stopProbability: STOP_PROBABILITY,
           }),
         { Continue: "count", Stop: "stop", Overflow: "stop" }
       ),
-      stop: node(() => new stop.StopNode(), {
+      stop: node(() => stop.stopNode(), {
         Done: END,
       }),
     },

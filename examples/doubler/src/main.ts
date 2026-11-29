@@ -3,9 +3,9 @@ import {
   type Chance,
   type Clock,
   type Console,
-  StartNode,
+  startNode,
   SystemEnv,
-  TickNode,
+  tickNode,
 } from "anda-shared";
 import { State } from "./state";
 import defer * as remember from "./nodes/remember"
@@ -19,19 +19,19 @@ export function doublerGraph<E extends Console & Clock & Chance>(): Graph<State,
   return defineGraph<State, E>()({
     entry: "start",
     nodes: {
-      start: node(() => new StartNode(), {
+      start: node(() => startNode(), {
         Empty: "remember",
         Valid: "remember",
         Invalid: "start",
         IoError: END,
       }),
       remember: node(
-        () => new remember.RememberNode(),
+        () => remember.rememberNode(),
         { Done: "double" }
       ),
       double: node(
         () =>
-          new TickNode({
+          tickNode({
             op: (n) => {
               // Checked multiplication by 2
               if (Math.abs(n) > Math.floor(Number.MAX_SAFE_INTEGER / 2)) {
@@ -44,7 +44,7 @@ export function doublerGraph<E extends Console & Clock & Chance>(): Graph<State,
           }),
         { Continue: "double", Stop: "diff", Overflow: "diff" }
       ),
-      diff: node(async () => new diff.DiffNode(), {
+      diff: node(() => diff.diffNode(), {
         Done: END,
       }),
     },

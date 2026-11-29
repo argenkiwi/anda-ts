@@ -1,24 +1,24 @@
 import { describe, expect, test } from "bun:test";
 import { ScriptedEnv } from "anda-shared";
 import { doublerGraph } from "../src/main";
-import { DiffNode } from "../src/nodes/diff";
-import { RememberNode } from "../src/nodes/remember";
+import { diffNode } from "../src/nodes/diff";
+import { rememberNode } from "../src/nodes/remember";
 import { State } from "../src/state";
 
 describe("doubler program", () => {
   describe("nodes", () => {
-    test("RememberNode copies current into original", () => {
+    test("rememberNode copies current into original", async () => {
       const state = new State(0, 7);
-      const [nextState, outcome] = new RememberNode().run(state);
+      const [nextState, outcome] = await rememberNode()(state, undefined);
       expect(nextState.original).toBe(7);
       expect(nextState.current).toBe(7);
       expect(outcome).toBe("Done");
     });
 
-    test("DiffNode prints difference and is done", () => {
+    test("diffNode prints difference and is done", async () => {
       const env = new ScriptedEnv("", []);
       const state = new State(3, 24);
-      const [, outcome] = new DiffNode().run(state, env);
+      const [, outcome] = await diffNode()(state, env);
       expect(outcome).toBe("Done");
       expect(env.lines()).toEqual(["24 - 3 = 21"]);
     });

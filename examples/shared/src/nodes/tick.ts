@@ -1,4 +1,4 @@
-import type { Node } from "anda";
+import type { NodeFn } from "anda";
 import type { Chance, Clock, Console } from "../ports";
 import type { Value } from "../value";
 
@@ -20,36 +20,25 @@ export interface TickNodeOptions {
  * `op` is what makes one graph count and another double: the node itself is
  * the same.
  */
-export class TickNode<S extends Value = Value>
-  implements Node<S, Console & Clock & Chance, TickOutcome>
-{
-  readonly op: (n: number) => number | null;
-  readonly delayMs: number;
-  readonly stopProbability: number;
-
-  constructor(options: TickNodeOptions) {
-    this.op = options.op;
-    this.delayMs = options.delayMs;
-    this.stopProbability = options.stopProbability;
-  }
-
-  async run(
-    state: S,
-    env: Console & Clock & Chance
-  ): Promise<[S, TickOutcome]> {
+export function tickNode<S extends Value = Value>({
+  op,
+  delayMs,
+  stopProbability,
+}: TickNodeOptions): NodeFn<S, Console & Clock & Chance, TickOutcome> {
+  return async (state, env) => {
     env.writeLine(state.value.toString());
-    await env.sleep(this.delayMs);
+    await env.sleep(delayMs);
 
-    const next = this.op(state.value);
+    const next = op(state.value);
     if (next === null || !Number.isSafeInteger(next)) {
       env.writeLine("Stopping: the next value would overflow.");
       return [state, "Overflow"];
     }
 
     state.value = next;
-    const outcome: TickOutcome = env.roll(this.stopProbability)
+    const outcome: TickOutcome = env.roll(stopProbability)
       ? "Stop"
       : "Continue";
     return [state, outcome];
-  }
+  };
 }

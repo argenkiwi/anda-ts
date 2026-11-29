@@ -1,36 +1,31 @@
 import { describe, expect, test } from "bun:test";
-import { BuildError, defineGraph, END, node, type Node } from "../src";
+import { BuildError, defineGraph, END, node, type Node, type NodeFn } from "../src";
 
 type DoneOutcome = "Done";
 
-class TagNode implements Node<string[], void, DoneOutcome> {
-  constructor(private tag: string) {}
-
-  run(trace: string[]): [string[], DoneOutcome] {
-    return [[...trace, this.tag], "Done"];
-  }
+function tagNode(tag: string): NodeFn<string[], void, DoneOutcome> {
+  return (trace) => [[...trace, tag], "Done"];
 }
 
 type ParityOutcome = "Even" | "Odd";
 
-class CheckParityNode implements Node<string[], void, ParityOutcome> {
-  run(trace: string[]): [string[], ParityOutcome] {
+function checkParityNode(): NodeFn<string[], void, ParityOutcome> {
+  return (trace) => {
     const outcome: ParityOutcome = trace.length % 2 === 0 ? "Even" : "Odd";
     return [trace, outcome];
-  }
+  };
 }
 
 type LoopOutcome = "Again" | "Finished";
 
-class CountToNode implements Node<number, void, LoopOutcome> {
-  constructor(private target: number) {}
-
-  run(n: number): [number, LoopOutcome] {
+function countToNode(target: number): NodeFn<number, void, LoopOutcome> {
+  return (n) => {
     const next = n + 1;
-    return [next, next < this.target ? "Again" : "Finished"];
-  }
+    return [next, next < target ? "Again" : "Finished"];
+  };
 }
 
+// Deliberately a class: covers the object form of `Node`, which loaders still accept.
 class LogNode implements Node<void, string[], DoneOutcome> {
   constructor(private tag: string) {}
 
@@ -45,9 +40,9 @@ describe("anda core", () => {
     const g = defineGraph<string[]>()({
       entry: "a",
       nodes: {
-        a: node(() => new TagNode("a"), { Done: "b" }),
-        b: node(() => new TagNode("b"), { Done: "c" }),
-        c: node(() => new TagNode("c"), { Done: END }),
+        a: node(() => tagNode("a"), { Done: "b" }),
+        b: node(() => tagNode("b"), { Done: "c" }),
+        c: node(() => tagNode("c"), { Done: END }),
       },
     });
 
@@ -62,7 +57,7 @@ describe("anda core", () => {
     const g = defineGraph<number>()({
       entry: "count",
       nodes: {
-        count: node(() => new CountToNode(1000), { Again: "count", Finished: END }),
+        count: node(() => countToNode(1000), { Again: "count", Finished: END }),
       },
     });
 
@@ -76,9 +71,9 @@ describe("anda core", () => {
     const g = defineGraph<string[]>()({
       entry: "check",
       nodes: {
-        check: node(() => new CheckParityNode(), { Even: "even", Odd: "odd" }),
-        even: node(() => new TagNode("even"), { Done: END }),
-        odd: node(() => new TagNode("odd"), { Done: END }),
+        check: node(() => checkParityNode(), { Even: "even", Odd: "odd" }),
+        even: node(() => tagNode("even"), { Done: END }),
+        odd: node(() => tagNode("odd"), { Done: END }),
       },
     });
 
@@ -118,7 +113,7 @@ describe("anda core", () => {
     const created: string[] = [];
     const make = (tag: string) => () => {
       created.push(tag);
-      return new TagNode(tag);
+      return tagNode(tag);
     };
     const g = defineGraph<string[]>()({
       entry: "a",
@@ -144,7 +139,7 @@ describe("anda core", () => {
   });
 
   test("unknown entry or target is a BuildError even when types are bypassed", () => {
-    const bad: any = { a: node(() => new TagNode("a"), { Done: "ghost" }) };
+    const bad: any = { a: node(() => tagNode("a"), { Done: "ghost" }) };
     expect(() => defineGraph<string[]>()({ entry: "a", nodes: bad })).toThrow(BuildError);
     expect(() => defineGraph<string[]>()({ entry: "zzz" as any, nodes: bad })).toThrow(
       "not a declared node"
@@ -158,27 +153,27 @@ describe("anda core", () => {
       entry: "a",
       nodes: {
         // @ts-expect-error: outcome "Odd" is not routed
-        a: node(() => new CheckParityNode(), { Even: END }),
+        a: node(() => checkParityNode(), { Even: END }),
       },
     });
     defineGraph<string[]>()({
       entry: "a",
       nodes: {
         // @ts-expect-error: "Bogus" is not an outcome of this node
-        a: node(() => new TagNode("a"), { Done: END, Bogus: END }),
+        a: node(() => tagNode("a"), { Done: END, Bogus: END }),
       },
     });
     defineGraph<string[]>()({
       entry: "a",
       nodes: {
         // @ts-expect-error: target node does not exist
-        a: node(() => new TagNode("a"), { Done: "ghost" }),
+        a: node(() => tagNode("a"), { Done: "ghost" }),
       },
     });
     defineGraph<string[]>()({
       // @ts-expect-error: entry does not exist
       entry: "ghost",
-      nodes: { a: node(() => new TagNode("a"), { Done: END }) },
+      nodes: { a: node(() => tagNode("a"), { Done: END }) },
     });
     };
     expect(_typeOnly).toBeFunction();

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { defineGraph, END, node } from "anda";
-import { DEFAULT_START, ScriptedEnv, StartNode, type Value } from "../src";
+import { DEFAULT_START, ScriptedEnv, startNode, type Value } from "../src";
 
 class SimpleValue implements Value {
   constructor(public value: number = 0) {}
@@ -8,11 +8,11 @@ class SimpleValue implements Value {
 
 async function startWith(input: string, state: SimpleValue) {
   const env = new ScriptedEnv(input, []);
-  const [nextState, outcome] = await new StartNode().run(state, env);
+  const [nextState, outcome] = await startNode()(state, env);
   return { state: nextState, outcome, env };
 }
 
-describe("StartNode", () => {
+describe("startNode", () => {
   test("empty input uses default", async () => {
     const { state, outcome } = await startWith("\n", new SimpleValue(42));
     expect(outcome).toBe("Empty");
@@ -36,7 +36,7 @@ describe("StartNode", () => {
     const g = defineGraph<SimpleValue, ScriptedEnv>()({
       entry: "start",
       nodes: {
-        start: node(() => new StartNode(), {
+        start: node(() => startNode(), {
           Empty: END,
           Valid: END,
           Invalid: "start",

@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { ScriptedEnv } from "anda-shared";
 import { countdownGraph, TICK_MS } from "../src/main";
-import { StepNode } from "../src/nodes/step";
+import { stepNode } from "../src/nodes/step";
 import { State } from "../src/state";
 
 describe("countdown program", () => {
-  describe("StepNode", () => {
+  describe("stepNode", () => {
     test("positive prints, sleeps, and decrements", async () => {
       const env = new ScriptedEnv("", []);
-      const [state, outcome] = await new StepNode(TICK_MS).run(
+      const [state, outcome] = await stepNode(TICK_MS)(
         new State(2),
         env
       );
@@ -20,7 +20,7 @@ describe("countdown program", () => {
 
     test("zero is printed then done without sleeping", async () => {
       const env = new ScriptedEnv("", []);
-      const [state, outcome] = await new StepNode(TICK_MS).run(
+      const [state, outcome] = await stepNode(TICK_MS)(
         new State(0),
         env
       );
@@ -32,7 +32,7 @@ describe("countdown program", () => {
 
     test("negative is done and unchanged", async () => {
       const env = new ScriptedEnv("", []);
-      const [state, outcome] = await new StepNode(TICK_MS).run(
+      const [state, outcome] = await stepNode(TICK_MS)(
         new State(-999),
         env
       );
