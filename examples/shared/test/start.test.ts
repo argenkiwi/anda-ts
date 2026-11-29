@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { GraphBuilder } from "anda";
+import { defineGraph, END, node } from "anda";
 import { DEFAULT_START, ScriptedEnv, StartNode, type Value } from "../src";
 
 class SimpleValue implements Value {
@@ -33,12 +33,20 @@ describe("StartNode", () => {
   });
 
   test("invalid input reprompts until valid", async () => {
-    const g = new GraphBuilder<SimpleValue, ScriptedEnv>();
-    const start = g.add("start", new StartNode());
-    g.on(start, "Invalid", start).entry(start);
+    const g = defineGraph<SimpleValue, ScriptedEnv>()({
+      entry: "start",
+      nodes: {
+        start: node(() => new StartNode(), {
+          Empty: END,
+          Valid: END,
+          Invalid: "start",
+          IoError: END,
+        }),
+      },
+    });
 
     const env = new ScriptedEnv("abc\n1.5\n12\n", []);
-    const exit = await g.build().run(new SimpleValue(0), env);
+    const exit = await g.run(new SimpleValue(0), env);
 
     expect(exit.outcome).toBe("Valid");
     expect(exit.state.value).toBe(12);

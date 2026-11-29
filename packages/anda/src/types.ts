@@ -1,25 +1,4 @@
 /**
- * Untyped identifier of a node inside one graph.
- */
-export type NodeId = number;
-
-/**
- * Typed handle to a node added to a {@link GraphBuilder}.
- *
- * The type parameter makes sure {@link GraphBuilder.on} only accepts outcomes
- * that belong to this node.
- */
-export class NodeHandle<TOutcome extends string = string> {
-  readonly id: NodeId;
-  /** Phantom property to ensure compile-time outcome safety */
-  declare readonly _outcome?: TOutcome;
-
-  constructor(id: NodeId) {
-    this.id = id;
-  }
-}
-
-/**
  * An atomic unit of domain logic.
  *
  * A node takes the program state as input and returns the (possibly
@@ -41,6 +20,23 @@ export type NodeFn<S, E = void, TOutcome extends string = string> = (
 ) => [S, TOutcome] | Promise<[S, TOutcome]>;
 
 /**
+ * Anything a loader may produce: a node, a node function, or an ES module
+ * whose `default` export is one (so `() => import("./step")` works directly).
+ */
+export type NodeLike<S, E, TOutcome extends string> =
+  | Node<S, E, TOutcome>
+  | NodeFn<S, E, TOutcome>
+  | { default: Node<S, E, TOutcome> | NodeFn<S, E, TOutcome> };
+
+/**
+ * Creates (or imports) a node. Called at most once per graph, the first time
+ * the node is invoked.
+ */
+export type NodeLoader<S, E, TOutcome extends string> = () =>
+  | NodeLike<S, E, TOutcome>
+  | Promise<NodeLike<S, E, TOutcome>>;
+
+/**
  * How a program ended.
  */
 export interface Exit<S> {
@@ -48,7 +44,7 @@ export interface Exit<S> {
   state: S;
   /** Name of the last node that ran. */
   lastNode: string;
-  /** The unbound outcome that ended the program. */
+  /** The outcome (routed to {@link END}) that ended the program. */
   outcome: string;
   /** How many node executions happened. */
   steps: number;
@@ -63,7 +59,13 @@ export class BuildError extends Error {
     this.name = "BuildError";
   }
 
-  static noEntry(): BuildError {
-    return new BuildError("graph has no entry node");
+  static unknownEntry(name: string): BuildError {
+    return new BuildError(`graph entry '${name}' is not a declared node`);
+  }
+
+  static unknownTarget(from: string, outcome: string, to: string): BuildError {
+    return new BuildError(
+      `outcome '${outcome}' of node '${from}' targets undeclared node '${to}'`
+    );
   }
 }

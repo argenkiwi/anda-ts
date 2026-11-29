@@ -1,29 +1,31 @@
-import { GraphBuilder, type Graph } from "anda";
+import { defineGraph, END, node, type Graph } from "anda";
 import {
   type Clock,
   type Console,
   StartNode,
   SystemEnv,
 } from "anda-shared";
-import { StepNode } from "./nodes/step";
 import { State } from "./state";
 
 export const TICK_MS = 1000;
 
 export function countdownGraph<E extends Console & Clock>(): Graph<State, E> {
-  const g = new GraphBuilder<State, E>();
-
-  const start = g.add("start", new StartNode());
-  const step = g.add("step", new StepNode(TICK_MS));
-
-  g.on(start, "Empty", step)
-    .on(start, "Valid", step)
-    .on(start, "Invalid", start)
-    .on(step, "Continue", step)
-    // StartOutcome: IoError and StepOutcome: Done are unbound: the program ends.
-    .entry(start);
-
-  return g.build();
+  return defineGraph<State, E>()({
+    entry: "start",
+    nodes: {
+      start: node(() => new StartNode(), {
+        Empty: "step",
+        Valid: "step",
+        Invalid: "start",
+        IoError: END,
+      }),
+      // Loaded on first use, so the module is only imported if reached.
+      step: node(
+        async () => new (await import("./nodes/step")).StepNode(TICK_MS),
+        { Continue: "step", Done: END }
+      ),
+    },
+  });
 }
 
 export async function main() {

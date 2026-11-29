@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { BuildError, GraphBuilder, type Node } from "../src";
+import { BuildError, defineGraph, END, node, type Node } from "../src";
 
 type DoneOutcome = "Done";
 
@@ -41,99 +41,146 @@ class LogNode implements Node<void, string[], DoneOutcome> {
 }
 
 describe("anda core", () => {
-  test("linear graph ends on unbound outcome", async () => {
-    const g = new GraphBuilder<string[], void>();
-    const a = g.add("a", new TagNode("a"));
-    const b = g.add("b", new TagNode("b"));
-    const c = g.add("c", new TagNode("c"));
+  test("linear graph ends at END", async () => {
+    const g = defineGraph<string[]>()({
+      entry: "a",
+      nodes: {
+        a: node(() => new TagNode("a"), { Done: "b" }),
+        b: node(() => new TagNode("b"), { Done: "c" }),
+        c: node(() => new TagNode("c"), { Done: END }),
+      },
+    });
 
-    g.on(a, "Done", b).on(b, "Done", c).entry(a);
-
-    const exit = await g.build().run([], undefined);
+    const exit = await g.run([], undefined);
     expect(exit.state).toEqual(["a", "b", "c"]);
     expect(exit.lastNode).toBe("c");
     expect(exit.outcome).toBe("Done");
     expect(exit.steps).toBe(3);
   });
 
-  test("self loop runs until unbound", async () => {
-    const g = new GraphBuilder<number, void>();
-    const count = g.add("count", new CountToNode(1000));
-    g.on(count, "Again", count).entry(count);
+  test("self loop runs until END", async () => {
+    const g = defineGraph<number>()({
+      entry: "count",
+      nodes: {
+        count: node(() => new CountToNode(1000), { Again: "count", Finished: END }),
+      },
+    });
 
-    const exit = await g.build().run(0, undefined);
+    const exit = await g.run(0, undefined);
     expect(exit.state).toBe(1000);
     expect(exit.steps).toBe(1000);
     expect(exit.outcome).toBe("Finished");
   });
 
   test("branching follows outcome", async () => {
-    const build = () => {
-      const g = new GraphBuilder<string[], void>();
-      const check = g.add("check", new CheckParityNode());
-      const even = g.add("even", new TagNode("even"));
-      const odd = g.add("odd", new TagNode("odd"));
+    const g = defineGraph<string[]>()({
+      entry: "check",
+      nodes: {
+        check: node(() => new CheckParityNode(), { Even: "even", Odd: "odd" }),
+        even: node(() => new TagNode("even"), { Done: END }),
+        odd: node(() => new TagNode("odd"), { Done: END }),
+      },
+    });
 
-      g.on(check, "Even", even).on(check, "Odd", odd).entry(check);
-      return g.build();
-    };
-
-    const res1 = await build().run([], undefined);
-    expect(res1.state).toEqual(["even"]);
-
-    const res2 = await build().run(["x"], undefined);
-    expect(res2.state).toEqual(["x", "odd"]);
-  });
-
-  test("missing entry is an error", () => {
-    const g = new GraphBuilder<number, void>();
-    g.add("count", new CountToNode(1));
-    expect(() => g.build()).toThrow(BuildError);
-    expect(() => g.build()).toThrow("graph has no entry node");
-  });
-
-  test("rebinding replaces previous edge", async () => {
-    const g = new GraphBuilder<string[], void>();
-    const a = g.add("a", new TagNode("a"));
-    const b = g.add("b", new TagNode("b"));
-    const c = g.add("c", new TagNode("c"));
-
-    g.on(a, "Done", b).on(a, "Done", c).entry(a);
-
-    const exit = await g.build().run([], undefined);
-    expect(exit.state).toEqual(["a", "c"]);
-  });
-
-  test("entry with unbound outcome runs once", async () => {
-    const g = new GraphBuilder<string[], void>();
-    const a = g.add("a", new TagNode("a"));
-    g.entry(a);
-
-    const exit = await g.build().run([], undefined);
-    expect(exit.state).toEqual(["a"]);
-    expect(exit.lastNode).toBe("a");
-    expect(exit.steps).toBe(1);
+    expect((await g.run([], undefined)).state).toEqual(["even"]);
+    expect((await g.run(["x"], undefined)).state).toEqual(["x", "odd"]);
   });
 
   test("environment is shared across nodes", async () => {
-    const g = new GraphBuilder<void, string[]>();
-    const a = g.add("a", new LogNode("a"));
-    const b = g.add("b", new LogNode("b"));
-    g.on(a, "Done", b).entry(a);
+    const g = defineGraph<void, string[]>()({
+      entry: "a",
+      nodes: {
+        a: node(() => new LogNode("a"), { Done: "b" }),
+        b: node(() => new LogNode("b"), { Done: END }),
+      },
+    });
 
     const log: string[] = [];
-    await g.build().run(undefined, log);
+    await g.run(undefined, log);
     expect(log).toEqual(["a", "b"]);
   });
 
-  test("supports function nodes", async () => {
-    const g = new GraphBuilder<number, void>();
-    const inc = g.add("inc", (n) => [n + 1, n >= 2 ? "Done" : "Again"]);
-    g.on(inc, "Again", inc).entry(inc);
+  test("supports function nodes and module-shaped loaders", async () => {
+    const inc = (n: number): [number, "Again" | "Done"] => [n + 1, n >= 2 ? "Done" : "Again"];
+    const g = defineGraph<number>()({
+      entry: "inc",
+      nodes: {
+        inc: node(async () => ({ default: inc }), { Again: "inc", Done: END }),
+      },
+    });
 
-    const exit = await g.build().run(0, undefined);
+    const exit = await g.run(0, undefined);
     expect(exit.state).toBe(3);
     expect(exit.steps).toBe(3);
-    expect(exit.outcome).toBe("Done");
+  });
+
+  test("nodes are created lazily, once, and only when reached", async () => {
+    const created: string[] = [];
+    const make = (tag: string) => () => {
+      created.push(tag);
+      return new TagNode(tag);
+    };
+    const g = defineGraph<string[]>()({
+      entry: "a",
+      nodes: {
+        a: node(make("a"), { Done: "b" }),
+        b: node(make("b"), { Done: END }),
+        unused: node(make("unused"), { Done: END }),
+      },
+    });
+
+    expect(created).toEqual([]);
+    await g.run([], undefined);
+    await g.run([], undefined);
+    expect(created).toEqual(["a", "b"]);
+  });
+
+  test("undeclared outcome at runtime is an error", async () => {
+    const liar = node(() => (n: number): [number, "Done"] => [n, "Nope" as "Done"], {
+      Done: END,
+    });
+    const g = defineGraph<number>()({ entry: "x", nodes: { x: liar } });
+    await expect(g.run(0, undefined)).rejects.toThrow("undeclared outcome 'Nope'");
+  });
+
+  test("unknown entry or target is a BuildError even when types are bypassed", () => {
+    const bad: any = { a: node(() => new TagNode("a"), { Done: "ghost" }) };
+    expect(() => defineGraph<string[]>()({ entry: "a", nodes: bad })).toThrow(BuildError);
+    expect(() => defineGraph<string[]>()({ entry: "zzz" as any, nodes: bad })).toThrow(
+      "not a declared node"
+    );
+  });
+
+  test("compile-time exhaustiveness", () => {
+    // Type-checked only (tsc); never executed.
+    const _typeOnly = () => {
+    defineGraph<string[]>()({
+      entry: "a",
+      nodes: {
+        // @ts-expect-error: outcome "Odd" is not routed
+        a: node(() => new CheckParityNode(), { Even: END }),
+      },
+    });
+    defineGraph<string[]>()({
+      entry: "a",
+      nodes: {
+        // @ts-expect-error: "Bogus" is not an outcome of this node
+        a: node(() => new TagNode("a"), { Done: END, Bogus: END }),
+      },
+    });
+    defineGraph<string[]>()({
+      entry: "a",
+      nodes: {
+        // @ts-expect-error: target node does not exist
+        a: node(() => new TagNode("a"), { Done: "ghost" }),
+      },
+    });
+    defineGraph<string[]>()({
+      // @ts-expect-error: entry does not exist
+      entry: "ghost",
+      nodes: { a: node(() => new TagNode("a"), { Done: END }) },
+    });
+    };
+    expect(_typeOnly).toBeFunction();
   });
 });

@@ -1,57 +1,141 @@
-import type { Exit, NodeId } from "./types";
+import {
+  BuildError,
+  type Exit,
+  type Node,
+  type NodeFn,
+  type NodeLike,
+  type NodeLoader,
+} from "./types";
 
 /**
- * Type-erased node together with its outgoing edges.
+ * Edge target that ends the program.
  */
-export interface Step<S, E> {
-  name: string;
-  /**
-   * Runs the node; returns the new state, the next node (if the outcome
-   * is bound) and the outcome name.
-   */
-  step(input: S, env: E): Promise<[S, NodeId | undefined, string]>;
+export const END = null;
+export type End = typeof END;
+
+/**
+ * Declaration of one node: how to obtain it and where each outcome leads.
+ * Create with {@link node}.
+ */
+export interface NodeDef<
+  S,
+  E,
+  TOutcome extends string,
+  TEdges extends Record<TOutcome, string | End>,
+> {
+  load: NodeLoader<S, E, TOutcome>;
+  on: TEdges;
+}
+
+/**
+ * Declares a node. `on` must have exactly one entry per outcome of the node
+ * (as inferred from `load`); each value is a node name or {@link END}.
+ */
+export function node<
+  S,
+  E,
+  TOutcome extends string,
+  const TEdges extends Record<TOutcome, string | End>,
+>(
+  load: NodeLoader<S, E, TOutcome>,
+  on: TEdges & { [K in Exclude<keyof TEdges, TOutcome>]: never }
+): NodeDef<S, E, TOutcome, TEdges> {
+  return { load, on };
+}
+
+/** Rejects edge targets that are not declared nodes. */
+type CheckTargets<T> = {
+  [K in keyof T]: T[K] extends { on: infer R }
+    ? { on: { [O in keyof R]: keyof T | End } }
+    : never;
+};
+
+/**
+ * Declares a graph. Node names are the keys of `nodes`; the compiler checks
+ * that `entry` and every edge target is one of them and that every outcome
+ * of every node is routed somewhere (possibly to {@link END}).
+ *
+ * ```ts
+ * const g = defineGraph<State, Env>()({
+ *   entry: "a",
+ *   nodes: {
+ *     a: node(() => new A(), { Ok: "b", Fail: END }),
+ *     b: node(() => import("./b"), { Done: END }),
+ *   },
+ * });
+ * ```
+ */
+export function defineGraph<S, E = void>() {
+  return <
+    const T extends Record<string, NodeDef<S, E, any, any>>,
+  >(spec: {
+    entry: keyof T & string;
+    nodes: T & CheckTargets<T>;
+  }): Graph<S, E> => new Graph<S, E>(spec.nodes, spec.entry);
+}
+
+interface Slot<S, E> {
+  load: NodeLoader<S, E, string>;
+  on: Record<string, string | End>;
+  /** Memoised so the node is created once, on first use. */
+  loaded?: Promise<NodeFn<S, E, string>>;
+}
+
+function toFn<S, E>(like: NodeLike<S, E, string>): NodeFn<S, E, string> {
+  const inner = typeof like === "object" && "default" in like ? like.default : like;
+  if (typeof inner === "function") return inner;
+  const obj: Node<S, E, string> = inner;
+  return (state, env) => obj.run(state, env);
 }
 
 /**
  * A built, runnable program.
  */
 export class Graph<S, E = void> {
-  private nodes: Step<S, E>[];
-  private entryNode: NodeId;
+  private slots = new Map<string, Slot<S, E>>();
 
-  constructor(nodes: Step<S, E>[], entry: NodeId) {
-    this.nodes = nodes;
-    this.entryNode = entry;
+  /** Prefer {@link defineGraph}; throws {@link BuildError} on undeclared names. */
+  constructor(
+    nodes: Record<string, { load: NodeLoader<S, E, any>; on: Record<string, string | End> }>,
+    private entry: string
+  ) {
+    for (const [name, def] of Object.entries(nodes)) {
+      this.slots.set(name, { load: def.load, on: def.on });
+    }
+    if (!this.slots.has(entry)) throw BuildError.unknownEntry(entry);
+    for (const [name, slot] of this.slots) {
+      for (const [outcome, to] of Object.entries(slot.on)) {
+        if (to !== END && !this.slots.has(to)) {
+          throw BuildError.unknownTarget(name, outcome, to);
+        }
+      }
+    }
   }
 
   /**
-   * Runs from the entry node until a node produces an unbound outcome.
-   * Every node performs its side effects through `env`.
+   * Runs from the entry node until an outcome routed to {@link END}.
+   * Nodes are loaded lazily, the first time they are reached.
    */
   async run(input: S, env: E): Promise<Exit<S>> {
-    let current: NodeId = this.entryNode;
+    let current = this.entry;
     let state = input;
     let steps = 0;
 
     while (true) {
-      const node = this.nodes[current];
-      if (!node) {
-        throw new Error(`Graph node at index ${current} not found`);
-      }
-      const [output, next, outcome] = await node.step(state, env);
+      const slot = this.slots.get(current)!;
+      slot.loaded ??= Promise.resolve(slot.load()).then(toFn);
+      const [output, outcome] = await (await slot.loaded)(state, env);
       steps += 1;
 
-      if (next !== undefined) {
-        state = output;
-        current = next;
-      } else {
-        return {
-          state: output,
-          lastNode: node.name,
-          outcome,
-          steps,
-        };
+      if (!Object.hasOwn(slot.on, outcome)) {
+        throw new Error(`node '${current}' returned undeclared outcome '${outcome}'`);
       }
+      const next = slot.on[outcome]!;
+      if (next === END) {
+        return { state: output, lastNode: current, outcome, steps };
+      }
+      state = output;
+      current = next;
     }
   }
 }
