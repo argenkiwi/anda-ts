@@ -7,40 +7,36 @@ export const DEFAULT_START = 0;
 
 export type StartOutcome = "Empty" | "Valid" | "Invalid" | "IoError";
 
+type StartNode<S extends Value> = NodeFn<S, Console, StartOutcome>;
+
 /**
  * Prompts for the starting number.
  */
-export function startNode<S extends Value = Value>(): NodeFn<
-  S,
-  Console,
-  StartOutcome
-> {
-  return async (state, console) => {
-    console.write(`Enter a starting number [${DEFAULT_START}]: `);
+export const startNode = <S extends Value = Value>(): StartNode<S> => async (state, console) => {
+  console.write(`Enter a starting number [${DEFAULT_START}]: `);
 
-    let line: string;
-    try {
-      line = await console.readLine();
-    } catch (e) {
-      console.writeLine(`Failed to read input: ${e}`);
-      return [state, "IoError"];
+  let line: string;
+  try {
+    line = await console.readLine();
+  } catch (e) {
+    console.writeLine(`Failed to read input: ${e}`);
+    return [state, "IoError"];
+  }
+
+  const text = line.trim();
+  if (text === "") {
+    state.value = DEFAULT_START;
+    return [state, "Empty"];
+  }
+
+  if (/^[+-]?\d+$/.test(text)) {
+    const n = Number(text);
+    if (Number.isSafeInteger(n)) {
+      state.value = n;
+      return [state, "Valid"];
     }
+  }
 
-    const text = line.trim();
-    if (text === "") {
-      state.value = DEFAULT_START;
-      return [state, "Empty"];
-    }
-
-    if (/^[+-]?\d+$/.test(text)) {
-      const n = Number(text);
-      if (Number.isSafeInteger(n)) {
-        state.value = n;
-        return [state, "Valid"];
-      }
-    }
-
-    console.writeLine(`'${text}' is not a valid number, please try again.`);
-    return [state, "Invalid"];
-  };
-}
+  console.writeLine(`'${text}' is not a valid number, please try again.`);
+  return [state, "Invalid"];
+};

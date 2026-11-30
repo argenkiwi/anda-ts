@@ -1,4 +1,4 @@
-import { defineGraph, END, node, type Graph } from "anda";
+import { defineGraph, END, type Graph, node } from "anda";
 import {
   type Chance,
   type Clock,
@@ -8,14 +8,14 @@ import {
   tickNode,
 } from "anda-shared";
 import { State } from "./state";
-import defer * as stop from "./nodes/stop"
+import defer * as stop from "./nodes/stop";
 
 /** Chance that COUNT moves to STOP after each tick. */
 export const STOP_PROBABILITY = 0.2;
 export const TICK_MS = 1000;
 
-export function counterGraph<E extends Console & Clock & Chance>(): Graph<State, E> {
-  return defineGraph<State, E>()({
+export const counterGraph = <E extends Console & Clock & Chance>() =>
+  defineGraph<State, E>()({
     entry: "start",
     nodes: {
       start: node(() => startNode(), {
@@ -31,14 +31,13 @@ export function counterGraph<E extends Console & Clock & Chance>(): Graph<State,
             delayMs: TICK_MS,
             stopProbability: STOP_PROBABILITY,
           }),
-        { Continue: "count", Stop: "stop", Overflow: "stop" }
+        { Continue: "count", Stop: "stop", Overflow: "stop" },
       ),
       stop: node(() => stop.stopNode(), {
         Done: END,
       }),
     },
   });
-}
 
 export async function main() {
   const env = new SystemEnv();

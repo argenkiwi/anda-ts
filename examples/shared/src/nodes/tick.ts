@@ -13,6 +13,12 @@ export interface TickNodeOptions {
   stopProbability: number;
 }
 
+type TickNode<S extends Value> = NodeFn<
+  S,
+  Console & Clock & Chance,
+  TickOutcome
+>;
+
 /**
  * Prints the value, waits `delayMs`, applies `op` to it, then randomly
  * decides whether to continue or stop.
@@ -20,12 +26,13 @@ export interface TickNodeOptions {
  * `op` is what makes one graph count and another double: the node itself is
  * the same.
  */
-export function tickNode<S extends Value = Value>({
-  op,
-  delayMs,
-  stopProbability,
-}: TickNodeOptions): NodeFn<S, Console & Clock & Chance, TickOutcome> {
-  return async (state, env) => {
+export const tickNode =
+  <S extends Value = Value>({
+    op,
+    delayMs,
+    stopProbability,
+  }: TickNodeOptions): TickNode<S> =>
+  async (state, env) => {
     env.writeLine(state.value.toString());
     await env.sleep(delayMs);
 
@@ -41,4 +48,3 @@ export function tickNode<S extends Value = Value>({
       : "Continue";
     return [state, outcome];
   };
-}

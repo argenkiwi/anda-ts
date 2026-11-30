@@ -3,13 +3,13 @@ import type { State } from "../state";
 
 export type RememberOutcome = "Done";
 
+type RememberNode = NodeFn<State, unknown, RememberOutcome>;
+
 /**
  * Records the entered number as `original` before doubling starts.
  * Pure: works with any environment.
  */
-export function rememberNode(): NodeFn<State, unknown, RememberOutcome> {
-  return (state) => {
-    state.original = state.current;
-    return [state, "Done"];
-  };
-}
+export const rememberNode = (): RememberNode => (state) => {
+  state.original = state.current;
+  return [state, "Done"];
+};
