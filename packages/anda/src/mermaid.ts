@@ -37,10 +37,17 @@ export function toMermaid(topology: Description, options: MermaidOptions = {}): 
 
   let reachesEnd = false;
   for (const { name, on } of topology.nodes) {
+    // Group outcomes by target, in order of first appearance of each target.
+    const groups = new Map<string | null, string[]>();
     for (const [outcome, to] of Object.entries(on)) {
+      const labels = groups.get(to);
+      if (labels) labels.push(outcome);
+      else groups.set(to, [outcome]);
+    }
+    for (const [to, labels] of groups) {
       if (to === null) reachesEnd = true;
       const target = to === null ? "__end" : ids.get(to);
-      lines.push(`  ${ids.get(name)} -->|${quote(outcome)}| ${target}`);
+      lines.push(`  ${ids.get(name)} -->|${quote(labels.join(" / "))}| ${target}`);
     }
   }
   if (reachesEnd) lines.push(`  __end(((${quote("END")})))`);

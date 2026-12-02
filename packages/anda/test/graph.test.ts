@@ -16,6 +16,8 @@ function checkParityNode(): NodeFn<string[], void, ParityOutcome> {
   };
 }
 
+type MergeOutcome = "Empty" | "Bad" | "Valid" | "Other" | "Retry";
+
 type LoopOutcome = "Again" | "Finished";
 
 function countToNode(target: number): NodeFn<number, void, LoopOutcome> {
@@ -222,6 +224,36 @@ describe("toMermaid", () => {
     expect(out).toContain('title: "My #quot;graph#quot;"');
     expect(out).toContain("flowchart LR");
     expect(out).toContain("n_a_b_2");
+  });
+
+  test("merges outcomes with the same target into one arrow", () => {
+    const g = defineGraph<string[]>()({
+      entry: "start",
+      nodes: {
+        start: node(() => (t) => [t, "Empty"] as [string[], MergeOutcome], {
+          Empty: "step",
+          Bad: END,
+          Valid: "step",
+          Other: END,
+          Retry: "start",
+        }),
+        step: node(() => tagNode("y"), { Done: END }),
+      },
+    });
+    expect(g.toMermaid()).toBe(
+      [
+        "flowchart TD",
+        "  __start(( )) --> n_start",
+        '  n_start["start"]',
+        '  n_step["step"]',
+        '  n_start -->|"Empty / Valid"| n_step',
+        '  n_start -->|"Bad / Other"| __end',
+        '  n_start -->|"Retry"| n_start',
+        '  n_step -->|"Done"| __end',
+        '  __end((("END")))',
+        "",
+      ].join("\n")
+    );
   });
 
   test("omits END node when nothing reaches it", () => {
