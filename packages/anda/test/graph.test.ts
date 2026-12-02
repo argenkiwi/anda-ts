@@ -179,3 +179,56 @@ describe("anda core", () => {
     expect(_typeOnly).toBeFunction();
   });
 });
+
+describe("toMermaid", () => {
+  test("renders topology without loading nodes", () => {
+    let loads = 0;
+    const load = <T>(fn: NodeFn<number, void, T & string>) => () => {
+      loads += 1;
+      return fn;
+    };
+    const g = defineGraph<number>()({
+      entry: "count",
+      nodes: {
+        count: node(load(countToNode(3)), { Again: "count", Finished: "end" }),
+        end: node(load(() => [0, "Done"] as [number, "Done"]), { Done: END }),
+      },
+    });
+    expect(g.toMermaid()).toBe(
+      [
+        "flowchart TD",
+        "  __start(( )) --> n_count",
+        '  n_count["count"]',
+        '  n_end["end"]',
+        '  n_count -->|"Again"| n_count',
+        '  n_count -->|"Finished"| n_end',
+        '  n_end -->|"Done"| __end',
+        '  __end((("END")))',
+        "",
+      ].join("\n")
+    );
+    expect(loads).toBe(0);
+  });
+
+  test("escapes names, disambiguates ids, supports options", () => {
+    const g = defineGraph<string[]>()({
+      entry: "a-b",
+      nodes: {
+        "a-b": node(() => tagNode("x"), { Done: "a_b" }),
+        a_b: node(() => tagNode("y"), { Done: END }),
+      },
+    });
+    const out = g.toMermaid({ direction: "LR", title: 'My "graph"' });
+    expect(out).toContain('title: "My #quot;graph#quot;"');
+    expect(out).toContain("flowchart LR");
+    expect(out).toContain("n_a_b_2");
+  });
+
+  test("omits END node when nothing reaches it", () => {
+    const g = defineGraph<string[]>()({
+      entry: "a",
+      nodes: { a: node(() => tagNode("x"), { Done: "a" }) },
+    });
+    expect(g.toMermaid()).not.toContain("__end");
+  });
+});

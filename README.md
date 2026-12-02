@@ -39,6 +39,16 @@ console.log(exit.state);   // 3
 console.log(exit.outcome); // "Done"
 ```
 
+## Visualising a graph
+
+A graph can describe itself as a Mermaid flowchart (e.g. for docs). It uses only the declared topology, so no node is loaded or run:
+
+```ts
+console.log(countdownGraph().toMermaid({ direction: "LR" }));
+```
+
+Paste the output into a ```` ```mermaid ```` block (GitHub renders it) or <https://mermaid.live>.
+
 ## Structure
 
 - `packages/anda`: Core library (`defineGraph`, `node`, `END`, `Graph`, `Node`, `Exit`, `BuildError`).

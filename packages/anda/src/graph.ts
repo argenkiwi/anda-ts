@@ -6,6 +6,7 @@ import {
   type NodeLike,
   type NodeLoader,
 } from "./types";
+import { type MermaidOptions, toMermaid as renderMermaid } from "./mermaid";
 
 /**
  * Edge target that ends the program.
@@ -110,6 +111,17 @@ export class Graph<S, E = void> {
         }
       }
     }
+  }
+
+  /**
+   * Describes the graph as a Mermaid flowchart. Uses only the declared
+   * topology, so no node is loaded or run.
+   */
+  toMermaid(options?: MermaidOptions): string {
+    const nodes = new Map(
+      [...this.slots].map(([name, slot]) => [name, slot.on] as const)
+    );
+    return renderMermaid({ entry: this.entry, nodes }, options);
   }
 
   /**
