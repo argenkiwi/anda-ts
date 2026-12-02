@@ -232,3 +232,81 @@ describe("toMermaid", () => {
     expect(g.toMermaid()).not.toContain("__end");
   });
 });
+
+describe("describe", () => {
+  test("returns declared topology without loading nodes", () => {
+    const throwing = () => {
+      throw new Error("loaded");
+    };
+    const g = defineGraph<number>()({
+      entry: "count",
+      nodes: {
+        count: node(throwing as never, { Again: "count", Finished: "end" } as never),
+        end: node(throwing as never, { Done: END } as never),
+      },
+    });
+    expect(g.describe()).toEqual({
+      entry: "count",
+      nodes: [
+        { name: "count", on: { Again: "count", Finished: "end" } },
+        { name: "end", on: { Done: null } },
+      ],
+    });
+  });
+
+  test("result is a copy", () => {
+    const g = defineGraph<string[]>()({
+      entry: "a",
+      nodes: { a: node(() => tagNode("x"), { Done: END }) },
+    });
+    (g.describe().nodes[0]!.on as Record<string, string | null>).Done = "a";
+    expect(g.describe().nodes[0]!.on).toEqual({ Done: null });
+  });
+});
+
+describe("validate", () => {
+  test("valid graph has no problems", () => {
+    const g = defineGraph<string[]>()({
+      entry: "a",
+      nodes: {
+        a: node(() => checkParityNode(), { Even: "b", Odd: END }),
+        b: node(() => tagNode("x"), { Done: END }),
+      },
+    });
+    expect(g.validate()).toEqual([]);
+  });
+
+  test("reports unreachable nodes in declaration order", () => {
+    const g = defineGraph<string[]>()({
+      entry: "a",
+      nodes: {
+        a: node(() => tagNode("x"), { Done: END }),
+        z: node(() => tagNode("y"), { Done: END }),
+        m: node(() => tagNode("y"), { Done: "z" }),
+      },
+    });
+    expect(g.validate()).toEqual([
+      { kind: "unreachable", node: "z" },
+      { kind: "unreachable", node: "m" },
+    ]);
+  });
+
+  test("reports nodes with no path to END, including exitless cycles", () => {
+    const g = defineGraph<string[]>()({
+      entry: "a",
+      nodes: {
+        a: node(() => checkParityNode(), { Even: "b", Odd: END }),
+        b: node(() => tagNode("x"), { Done: "c" }),
+        c: node(() => tagNode("y"), { Done: "b" }),
+        self: node(() => tagNode("z"), { Done: "self" }),
+      },
+    });
+    expect(g.validate()).toEqual([
+      { kind: "noPathToEnd", node: "b" },
+      { kind: "noPathToEnd", node: "c" },
+      { kind: "unreachable", node: "self" },
+      { kind: "noPathToEnd", node: "self" },
+    ]);
+    expect(g.validate()).toEqual(g.validate());
+  });
+});

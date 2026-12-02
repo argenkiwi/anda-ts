@@ -7,6 +7,11 @@ import {
   type NodeLoader,
 } from "./types";
 import { type MermaidOptions, toMermaid as renderMermaid } from "./mermaid";
+import {
+  type Description,
+  type Problem,
+  validate as validateDescription,
+} from "./describe";
 
 /**
  * Edge target that ends the program.
@@ -118,10 +123,23 @@ export class Graph<S, E = void> {
    * topology, so no node is loaded or run.
    */
   toMermaid(options?: MermaidOptions): string {
-    const nodes = new Map(
-      [...this.slots].map(([name, slot]) => [name, slot.on] as const)
-    );
-    return renderMermaid({ entry: this.entry, nodes }, options);
+    return renderMermaid(this.describe(), options);
+  }
+
+  /**
+   * Returns the declared topology as plain data. Uses only the entry and each
+   * node's `on` map, so no node is loaded or run.
+   */
+  describe(): Description {
+    return {
+      entry: this.entry,
+      nodes: [...this.slots].map(([name, slot]) => ({ name, on: { ...slot.on } })),
+    };
+  }
+
+  /** Structural problems in the declared topology; empty when valid. */
+  validate(): Problem[] {
+    return validateDescription(this.describe());
   }
 
   /**

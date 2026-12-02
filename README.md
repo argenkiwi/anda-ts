@@ -49,9 +49,24 @@ console.log(countdownGraph().toMermaid({ direction: "LR" }));
 
 Paste the output into a ```` ```mermaid ```` block (GitHub renders it) or <https://mermaid.live>.
 
+## Describing and validating a graph
+
+`describe()` returns the declared topology as plain data (the same data `toMermaid` renders), again without loading any node. `validate()` checks it structurally and returns a list of problems, empty when valid:
+
+```ts
+const g = countdownGraph();
+g.describe(); // { entry: "start", nodes: [{ name: "start", on: { Started: "step" } }, ...] }
+g.validate(); // [] or e.g. [{ kind: "unreachable", node: "orphan" }]
+```
+
+- `unreachable`: no path from the entry reaches the node.
+- `noPathToEnd`: no path from the node reaches `END` (including cycles with no exit).
+
+Problems are ordered by node declaration order. The standalone `validate(description)` is also exported.
+
 ## Structure
 
-- `packages/anda`: Core library (`defineGraph`, `node`, `END`, `Graph`, `Node`, `Exit`, `BuildError`).
+- `packages/anda`: Core library (`defineGraph`, `node`, `END`, `Graph`, `Node`, `Exit`, `BuildError`, `Description`, `validate`).
 - `examples/shared`: Shared ports (`Console`, `Clock`, `Chance`), environments (`SystemEnv`, `ScriptedEnv`), reusable nodes (`startNode`, `tickNode`), and state capability (`Value`).
 - `examples/counter`: Counter program (`specs/counter.md`).
 - `examples/countdown`: Countdown program (`specs/countdown.md`).
