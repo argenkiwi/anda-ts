@@ -74,7 +74,7 @@ Every program follows the same layout, so the graph can be read, tested and desc
 
 ```
 examples/<program>/
-├── specs.md          # what the program does, node by node
+├── SPECS.md          # what the program does, node by node
 ├── package.json
 ├── src/
 │   ├── graph.ts      # topology: defineGraph, tuning constants (no I/O, no process wiring)
