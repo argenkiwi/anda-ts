@@ -1,0 +1,31 @@
+import { defineGraph, END, node } from "anda";
+import { type Chance, type Clock, type Console, startNode, tickNode } from "anda-shared";
+import type { State } from "./state";
+import defer * as stop from "./nodes/stop";
+
+/** Chance that COUNT moves to STOP after each tick. */
+export const STOP_PROBABILITY = 0.2;
+export const TICK_MS = 1000;
+
+export const counterGraph = <E extends Console & Clock & Chance>() =>
+  defineGraph<State, E>()({
+    entry: "start",
+    nodes: {
+      start: node(() => startNode(), {
+        Empty: "count",
+        Valid: "count",
+        Invalid: "start",
+        IoError: END,
+      }),
+      count: node(
+        () =>
+          tickNode({
+            op: (n) => (n >= Number.MAX_SAFE_INTEGER ? null : n + 1),
+            delayMs: TICK_MS,
+            stopProbability: STOP_PROBABILITY,
+          }),
+        { Continue: "count", Stop: "stop", Overflow: "stop" },
+      ),
+      stop: node(() => stop.stopNode(), { Done: END }),
+    },
+  });

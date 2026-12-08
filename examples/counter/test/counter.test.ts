@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_START, ScriptedEnv } from "anda-shared";
-import { counterGraph, TICK_MS } from "../src/main";
+import { counterGraph, TICK_MS } from "../src/graph";
 import { stopNode } from "../src/nodes/stop";
 import { State } from "../src/state";
 

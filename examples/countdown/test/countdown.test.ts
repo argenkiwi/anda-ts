@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ScriptedEnv } from "anda-shared";
-import { countdownGraph, TICK_MS } from "../src/main";
+import { countdownGraph, TICK_MS } from "../src/graph";
 import { stepNode } from "../src/nodes/step";
 import { State } from "../src/state";
 

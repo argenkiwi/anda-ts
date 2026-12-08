@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ScriptedEnv } from "anda-shared";
-import { doublerGraph } from "../src/main";
+import { doublerGraph } from "../src/graph";
 import { diffNode } from "../src/nodes/diff";
 import { rememberNode } from "../src/nodes/remember";
 import { State } from "../src/state";

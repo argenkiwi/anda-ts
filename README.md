@@ -68,9 +68,22 @@ Problems are ordered by node declaration order. The standalone `validate(descrip
 
 - `packages/anda`: Core library (`defineGraph`, `node`, `END`, `Graph`, `Node`, `Exit`, `BuildError`, `Description`, `validate`).
 - `examples/shared`: Shared ports (`Console`, `Clock`, `Chance`), environments (`SystemEnv`, `ScriptedEnv`), reusable nodes (`startNode`, `tickNode`), and state capability (`Value`).
-- `examples/counter`: Counter program (`specs/counter.md`).
-- `examples/countdown`: Countdown program (`specs/countdown.md`).
-- `examples/doubler`: Doubler program (`specs/doubler.md`).
+- `examples/counter`, `examples/countdown`, `examples/doubler`: Example programs.
+
+Every program follows the same layout, so the graph can be read, tested and described without running anything:
+
+```
+examples/<program>/
+├── specs.md          # what the program does, node by node
+├── package.json
+├── src/
+│   ├── graph.ts      # topology: defineGraph, tuning constants (no I/O, no process wiring)
+│   ├── state.ts      # shared state type
+│   ├── nodes/        # one file per program-specific node (factory returning a NodeFn)
+│   ├── main.ts       # entrypoint only: build env, run the graph, clean up
+│   └── index.ts      # public surface (graph, state)
+└── test/             # node tests, graph runs with ScriptedEnv, and graph validation
+```
 
 ## Running & Testing
 
