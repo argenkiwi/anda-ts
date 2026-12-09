@@ -596,4 +596,50 @@ describe("recovery and stepping", () => {
       g.resume(stale, undefined, { signal: controller.signal, maxSteps: 0 })
     ).rejects.toThrow("unknown node 'removed'");
   });
+
+  test("a failed load is retried on the next step", async () => {
+    let attempts = 0;
+    const g = defineGraph<number>()({
+      entry: "a",
+      nodes: {
+        a: node(
+          async () => {
+            attempts += 1;
+            if (attempts === 1) throw new Error("import failed");
+            return countToNode(1);
+          },
+          { Again: "a", Finished: END }
+        ),
+      },
+    });
+
+    await expect(g.resume(g.cursor(0), undefined)).rejects.toThrow("import failed");
+    expect(await g.resume(g.cursor(0), undefined)).toEqual({
+      done: true,
+      exit: { state: 1, lastNode: "a", outcome: "Finished", steps: 1 },
+    });
+    expect(attempts).toBe(2);
+  });
+
+  test("resume rejects an invalid maxSteps", async () => {
+    const g = defineGraph<number>()({
+      entry: "a",
+      nodes: { a: node(() => countToNode(1), { Again: "a", Finished: END }) },
+    });
+    for (const maxSteps of [NaN, -1, 1.5]) {
+      await expect(g.resume(g.cursor(0), undefined, { maxSteps })).rejects.toThrow(RangeError);
+    }
+  });
+
+  test("step and resume reject cursors with invalid steps", async () => {
+    const g = defineGraph<number>()({
+      entry: "a",
+      nodes: { a: node(() => countToNode(1), { Again: "a", Finished: END }) },
+    });
+    for (const steps of [undefined, "1", -1, NaN]) {
+      const bad = { node: "a", state: 0, steps } as unknown as Cursor<number>;
+      await expect(g.step(bad, undefined)).rejects.toThrow("invalid cursor steps");
+      await expect(g.resume(bad, undefined)).rejects.toThrow("invalid cursor steps");
+    }
+  });
 });

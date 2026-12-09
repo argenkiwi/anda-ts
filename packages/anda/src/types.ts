@@ -51,7 +51,8 @@ export interface Exit<S> {
 }
 
 /**
- * Serializable execution position between node steps.
+ * Execution position between node steps. Serializable only if `S` is plain
+ * data: class instances lose their prototype (methods, getters) when stored.
  */
 export interface Cursor<S> {
   /** Name of the next node to execute. */
@@ -81,6 +82,10 @@ export interface ResumeOptions<S> {
    * Invoked and awaited after each node transitions, before the next node starts.
    * Use this to persist `result.cursor` (or clean up on `result.done`).
    * Returning `false` pauses execution cleanly after the checkpoint.
+   *
+   * If it throws, `resume` rejects with that error even though the node has
+   * already run. Treat the last persisted cursor as current: recovering from
+   * it replays that node, so its side effects should be idempotent.
    */
   onStep?: (result: StepResult<S>) => void | boolean | Promise<void | boolean>;
 }

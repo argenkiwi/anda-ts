@@ -158,11 +158,15 @@ export class Graph<S, E = void> {
    * Nodes are loaded lazily, the first time they are reached.
    */
   async step(cursor: Cursor<S>, env: E): Promise<StepResult<S>> {
-    const slot = this.slots.get(cursor.node);
-    if (!slot) {
-      throw new Error(`unknown node '${cursor.node}'`);
-    }
-    slot.loaded ??= Promise.resolve(slot.load()).then(toFn);
+    const slot = this.checkCursor(cursor);
+    // A failed load is not memoised, so retrying the step retries the load.
+    slot.loaded ??= Promise.resolve()
+      .then(() => slot.load())
+      .then(toFn)
+      .catch((e) => {
+        slot.loaded = undefined;
+        throw e;
+      });
     const [output, outcome] = await (await slot.loaded)(cursor.state, env);
     const steps = cursor.steps + 1;
 
@@ -193,10 +197,11 @@ export class Graph<S, E = void> {
     env: E,
     options: ResumeOptions<S> = {}
   ): Promise<ResumeResult<S>> {
-    if (!this.slots.has(start.node)) {
-      throw new Error(`unknown node '${start.node}'`);
-    }
+    this.checkCursor(start);
     const { signal, maxSteps = Infinity, onStep } = options;
+    if (maxSteps !== Infinity && !(Number.isInteger(maxSteps) && maxSteps >= 0)) {
+      throw new RangeError(`maxSteps must be a non-negative integer or Infinity, got ${maxSteps}`);
+    }
     let cursor = start;
     let executed = 0;
 
@@ -217,6 +222,18 @@ export class Graph<S, E = void> {
         return { done: false, cursor };
       }
     }
+  }
+
+  /** Rejects a cursor that does not fit this graph; returns its node's slot. */
+  private checkCursor(cursor: Cursor<S>): Slot<S, E> {
+    const slot = this.slots.get(cursor.node);
+    if (!slot) {
+      throw new Error(`unknown node '${cursor.node}'`);
+    }
+    if (!Number.isInteger(cursor.steps) || cursor.steps < 0) {
+      throw new Error(`invalid cursor steps '${String(cursor.steps)}'`);
+    }
+    return slot;
   }
 
   /**
