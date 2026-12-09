@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { BuildError, defineGraph, END, node, type Node, type NodeFn } from "../src";
+import {
+  BuildError,
+  type Cursor,
+  defineGraph,
+  END,
+  node,
+  type Node,
+  type NodeFn,
+  type StepResult,
+} from "../src";
 
 type DoneOutcome = "Done";
 
@@ -340,5 +349,297 @@ describe("validate", () => {
       { kind: "noPathToEnd", node: "self" },
     ]);
     expect(g.validate()).toEqual(g.validate());
+  });
+});
+
+describe("recovery and stepping", () => {
+  test("cursor and step advance one node at a time to END", async () => {
+    const g = defineGraph<string[]>()({
+      entry: "a",
+      nodes: {
+        a: node(() => tagNode("a"), { Done: "b" }),
+        b: node(() => tagNode("b"), { Done: "c" }),
+        c: node(() => tagNode("c"), { Done: END }),
+      },
+    });
+
+    const c0 = g.cursor([]);
+    expect(c0).toEqual({ node: "a", state: [], steps: 0 });
+
+    const s1 = await g.step(c0, undefined);
+    expect(s1).toEqual({
+      done: false,
+      cursor: { node: "b", state: ["a"], steps: 1 },
+      lastNode: "a",
+      outcome: "Done",
+    });
+    if (s1.done) throw new Error("expected non-terminal step");
+
+    const s2 = await g.step(s1.cursor, undefined);
+    expect(s2).toEqual({
+      done: false,
+      cursor: { node: "c", state: ["a", "b"], steps: 2 },
+      lastNode: "b",
+      outcome: "Done",
+    });
+    if (s2.done) throw new Error("expected non-terminal step");
+
+    const s3 = await g.step(s2.cursor, undefined);
+    expect(s3).toEqual({
+      done: true,
+      exit: {
+        state: ["a", "b", "c"],
+        lastNode: "c",
+        outcome: "Done",
+        steps: 3,
+      },
+    });
+  });
+
+  test("recovers across isolate restarts from persisted JSON checkpoint after a mid-node crash", async () => {
+    const makeGraph = (crashOnB: boolean) =>
+      defineGraph<string[]>()({
+        entry: "a",
+        nodes: {
+          a: node(() => tagNode("a"), { Done: "b" }),
+          b: node(
+            () => (trace) => {
+              if (crashOnB) throw new Error("isolate evicted");
+              return [[...trace, "b"], "Done"] as [string[], DoneOutcome];
+            },
+            { Done: "c" }
+          ),
+          c: node(() => tagNode("c"), { Done: END }),
+        },
+      });
+
+    let storedJson: string | null = null;
+
+    // First isolate run: persist initial cursor, step through 'a', then crash inside 'b'.
+    const g1 = makeGraph(true);
+    const initial = g1.cursor([]);
+    storedJson = JSON.stringify(initial);
+
+    await expect(
+      g1.resume(initial, undefined, {
+        onStep: (res) => {
+          storedJson = res.done ? null : JSON.stringify(res.cursor);
+        },
+      })
+    ).rejects.toThrow("isolate evicted");
+
+    // Failed node 'b' did not call onStep; checkpoint stays at 'b' with post-'a' state.
+    const recovered: Cursor<string[]> = JSON.parse(storedJson!);
+    expect(recovered).toEqual({ node: "b", state: ["a"], steps: 1 });
+
+    // Second isolate run: rebuild graph and resume from persisted cursor.
+    const g2 = makeGraph(false);
+    const seenSteps: StepResult<string[]>[] = [];
+    const final = await g2.resume(recovered, undefined, {
+      onStep: (res) => {
+        seenSteps.push(res);
+        storedJson = res.done ? null : JSON.stringify(res.cursor);
+      },
+    });
+
+    expect(final).toEqual({
+      done: true,
+      exit: { state: ["a", "b", "c"], lastNode: "c", outcome: "Done", steps: 3 },
+    });
+    expect(storedJson).toBeNull();
+    expect(seenSteps.map((s) => (s.done ? s.exit.lastNode : s.lastNode))).toEqual(["b", "c"]);
+  });
+
+  test("resume pauses cleanly when AbortSignal is already aborted", async () => {
+    let ran = 0;
+    const g = defineGraph<number>()({
+      entry: "count",
+      nodes: {
+        count: node(
+          () => (n) => {
+            ran += 1;
+            return [n + 1, "Done"] as [number, DoneOutcome];
+          },
+          { Done: END }
+        ),
+      },
+    });
+
+    const controller = new AbortController();
+    controller.abort();
+
+    const start = g.cursor(10);
+    const res = await g.resume(start, undefined, { signal: controller.signal });
+    expect(res).toEqual({ done: false, cursor: start });
+    expect(ran).toBe(0);
+  });
+
+  test("resume commits a node that triggers AbortSignal via env, then pauses before next node", async () => {
+    const g = defineGraph<number, { schedulePause: () => void }>()({
+      entry: "a",
+      nodes: {
+        a: node(
+          () => (n, env) => {
+            env.schedulePause();
+            return [n + 1, "Done"] as [number, DoneOutcome];
+          },
+          { Done: "b" }
+        ),
+        b: node(() => (n) => [n + 10, "Done"] as [number, DoneOutcome], { Done: END }),
+      },
+    });
+
+    const controller = new AbortController();
+    const checkpoints: Cursor<number>[] = [];
+
+    const paused = await g.resume(
+      g.cursor(0),
+      { schedulePause: () => controller.abort() },
+      {
+        signal: controller.signal,
+        onStep: (res) => {
+          if (!res.done) checkpoints.push(res.cursor);
+        },
+      }
+    );
+
+    expect(paused).toEqual({ done: false, cursor: { node: "b", state: 1, steps: 1 } });
+    expect(checkpoints).toEqual([{ node: "b", state: 1, steps: 1 }]);
+    if (paused.done) throw new Error("expected paused result");
+
+    const resumed = await g.resume(paused.cursor, { schedulePause: () => {} });
+    expect(resumed).toEqual({
+      done: true,
+      exit: { state: 11, lastNode: "b", outcome: "Done", steps: 2 },
+    });
+  });
+
+  test("resume returns done even if signal aborts during the final node", async () => {
+    const controller = new AbortController();
+    const g = defineGraph<number>()({
+      entry: "last",
+      nodes: {
+        last: node(
+          () => (n) => {
+            controller.abort();
+            return [n + 1, "Done"] as [number, DoneOutcome];
+          },
+          { Done: END }
+        ),
+      },
+    });
+
+    const observed: StepResult<number>[] = [];
+    const res = await g.resume(g.cursor(5), undefined, {
+      signal: controller.signal,
+      onStep: (step) => {
+        observed.push(step);
+        return false;
+      },
+    });
+
+    expect(res).toEqual({
+      done: true,
+      exit: { state: 6, lastNode: "last", outcome: "Done", steps: 1 },
+    });
+    expect(observed).toHaveLength(1);
+    expect(observed[0]?.done).toBe(true);
+  });
+
+  test("resume respects maxSteps and onStep returning false", async () => {
+    const g = defineGraph<number>()({
+      entry: "count",
+      nodes: {
+        count: node(() => countToNode(5), { Again: "count", Finished: END }),
+      },
+    });
+
+    const zero = await g.resume(g.cursor(0), undefined, { maxSteps: 0 });
+    expect(zero).toEqual({ done: false, cursor: { node: "count", state: 0, steps: 0 } });
+
+    const part1 = await g.resume(g.cursor(0), undefined, { maxSteps: 2 });
+    expect(part1).toEqual({ done: false, cursor: { node: "count", state: 2, steps: 2 } });
+    if (part1.done) throw new Error("expected paused result");
+
+    // Pause via async onStep returning false after 1 more step.
+    const events: string[] = [];
+    const part2 = await g.resume(part1.cursor, undefined, {
+      onStep: async (res) => {
+        await Promise.resolve();
+        events.push(`step:${res.done ? res.exit.steps : res.cursor.steps}`);
+        return false;
+      },
+    });
+    expect(events).toEqual(["step:3"]);
+    expect(part2).toEqual({ done: false, cursor: { node: "count", state: 3, steps: 3 } });
+    if (part2.done) throw new Error("expected paused result");
+
+    const part3 = await g.resume(part2.cursor, undefined);
+    expect(part3).toEqual({
+      done: true,
+      exit: { state: 5, lastNode: "count", outcome: "Finished", steps: 5 },
+    });
+  });
+
+  test("step and resume reject unknown cursor nodes", async () => {
+    const g = defineGraph<number>()({
+      entry: "a",
+      nodes: { a: node(() => countToNode(1), { Again: "a", Finished: END }) },
+    });
+
+    const stale: Cursor<number> = { node: "removed", state: 0, steps: 1 };
+    await expect(g.step(stale, undefined)).rejects.toThrow("unknown node 'removed'");
+
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      g.resume(stale, undefined, { signal: controller.signal, maxSteps: 0 })
+    ).rejects.toThrow("unknown node 'removed'");
+  });
+
+  test("a failed load is retried on the next step", async () => {
+    let attempts = 0;
+    const g = defineGraph<number>()({
+      entry: "a",
+      nodes: {
+        a: node(
+          async () => {
+            attempts += 1;
+            if (attempts === 1) throw new Error("import failed");
+            return countToNode(1);
+          },
+          { Again: "a", Finished: END }
+        ),
+      },
+    });
+
+    await expect(g.resume(g.cursor(0), undefined)).rejects.toThrow("import failed");
+    expect(await g.resume(g.cursor(0), undefined)).toEqual({
+      done: true,
+      exit: { state: 1, lastNode: "a", outcome: "Finished", steps: 1 },
+    });
+    expect(attempts).toBe(2);
+  });
+
+  test("resume rejects an invalid maxSteps", async () => {
+    const g = defineGraph<number>()({
+      entry: "a",
+      nodes: { a: node(() => countToNode(1), { Again: "a", Finished: END }) },
+    });
+    for (const maxSteps of [NaN, -1, 1.5]) {
+      await expect(g.resume(g.cursor(0), undefined, { maxSteps })).rejects.toThrow(RangeError);
+    }
+  });
+
+  test("step and resume reject cursors with invalid steps", async () => {
+    const g = defineGraph<number>()({
+      entry: "a",
+      nodes: { a: node(() => countToNode(1), { Again: "a", Finished: END }) },
+    });
+    for (const steps of [undefined, "1", -1, NaN]) {
+      const bad = { node: "a", state: 0, steps } as unknown as Cursor<number>;
+      await expect(g.step(bad, undefined)).rejects.toThrow("invalid cursor steps");
+      await expect(g.resume(bad, undefined)).rejects.toThrow("invalid cursor steps");
+    }
   });
 });

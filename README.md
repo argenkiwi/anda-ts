@@ -10,6 +10,7 @@ A TypeScript port of [anda](https://github.com/argenkiwi/anda) using the [Bun](h
 - Nodes are created lazily by a loader (`() => xNode()` or `() => import("./x")`), the first time they are reached.
 - A program ends when a node produces an outcome routed to `END`.
 - All nodes in a graph share one state type `S`.
+- A run can be checkpointed between nodes and resumed later, even on a new `Graph` instance (see [Stepping and resuming](#stepping-and-resuming)).
 
 ## Example
 
@@ -39,6 +40,45 @@ console.log(exit.state);   // 3
 console.log(exit.outcome); // "Done"
 ```
 
+## Stepping and resuming
+
+`run()` goes from the entry to `END` in one go. To survive interruptions (an evicted isolate, a CPU budget, a deploy), drive the graph a node at a time with a **cursor**: the next node to run, its input state, and how many steps have run so far.
+
+- `cursor(input)` creates a cursor at the entry node.
+- `step(cursor, env)` runs one node and returns either `{ done: false, cursor, lastNode, outcome }` or `{ done: true, exit }`.
+- `resume(cursor, env, options)` steps until `END`, or until it pauses cleanly and returns `{ done: false, cursor }`.
+
+`resume` pauses before the next node when any of these options asks it to:
+
+| Option     | Pauses when                                                          |
+| ---------- | -------------------------------------------------------------------- |
+| `signal`   | the `AbortSignal` is aborted (a node already running still finishes) |
+| `maxSteps` | this call has run that many nodes (non-negative integer, default `Infinity`) |
+| `onStep`   | the callback returns `false`; it runs after every node, so use it to save the cursor |
+
+```ts
+const g = countdownGraph();
+const saved = await storage.get<Cursor<State>>("cursor");
+
+const res = await g.resume(saved ?? g.cursor(initialState), env, {
+  maxSteps: 100,
+  onStep: async (r) => {
+    if (r.done) await storage.delete("cursor");
+    else await storage.put("cursor", r.cursor);
+  },
+});
+
+if (!res.done) scheduleContinuation(); // picks up from the saved cursor
+```
+
+Checkpoints happen only between completed nodes, so a crash mid-node replays that node from its saved cursor: each node runs at least once, not exactly once. If a node fails to load (e.g. a flaky dynamic `import()`), calling `step` or `resume` again retries the load. A stored cursor that names an unknown node or has an invalid `steps` count is rejected.
+
+> [!IMPORTANT]
+> Nodes that a run may replay should have idempotent side effects. This includes the case where `onStep` throws: `resume` rejects even though the node ran, and recovery replays it from the previous cursor.
+
+> [!WARNING]
+> A cursor is serialisable only if `S` is plain data. Structured clone and JSON drop class prototypes, methods and getters, so rehydrate class-based state before passing a stored cursor to `step` or `resume`.
+
 ## Visualising a graph
 
 A graph can describe itself as a Mermaid flowchart (e.g. for docs). It uses only the declared topology, so no node is loaded or run:
@@ -66,7 +106,7 @@ Problems are ordered by node declaration order. The standalone `validate(descrip
 
 ## Structure
 
-- `packages/anda`: Core library (`defineGraph`, `node`, `END`, `Graph`, `Node`, `Exit`, `BuildError`, `Description`, `validate`).
+- `packages/anda`: Core library (`defineGraph`, `node`, `END`, `Graph`, `Node`, `Exit`, `Cursor`, `StepResult`, `ResumeOptions`, `ResumeResult`, `BuildError`, `Description`, `validate`).
 - `examples/shared`: Shared ports (`Console`, `Clock`, `Chance`), environments (`SystemEnv`, `ScriptedEnv`), reusable nodes (`startNode`, `tickNode`), and state capability (`Value`).
 - `examples/counter`, `examples/countdown`, `examples/doubler`: Example programs.
 

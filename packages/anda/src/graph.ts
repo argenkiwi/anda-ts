@@ -1,10 +1,14 @@
 import {
   BuildError,
+  type Cursor,
   type Exit,
   type Node,
   type NodeFn,
   type NodeLike,
   type NodeLoader,
+  type ResumeOptions,
+  type ResumeResult,
+  type StepResult,
 } from "./types";
 import { type MermaidOptions, toMermaid as renderMermaid } from "./mermaid";
 import {
@@ -143,29 +147,105 @@ export class Graph<S, E = void> {
   }
 
   /**
+   * Creates an initial {@link Cursor} at the graph's entry node.
+   */
+  cursor(input: S): Cursor<S> {
+    return { node: this.entry, state: input, steps: 0 };
+  }
+
+  /**
+   * Executes a single node from `cursor`.
+   * Nodes are loaded lazily, the first time they are reached.
+   */
+  async step(cursor: Cursor<S>, env: E): Promise<StepResult<S>> {
+    const slot = this.checkCursor(cursor);
+    // A failed load is not memoised, so retrying the step retries the load.
+    slot.loaded ??= Promise.resolve()
+      .then(() => slot.load())
+      .then(toFn)
+      .catch((e) => {
+        slot.loaded = undefined;
+        throw e;
+      });
+    const [output, outcome] = await (await slot.loaded)(cursor.state, env);
+    const steps = cursor.steps + 1;
+
+    if (!Object.hasOwn(slot.on, outcome)) {
+      throw new Error(`node '${cursor.node}' returned undeclared outcome '${outcome}'`);
+    }
+    const next = slot.on[outcome]!;
+    if (next === END) {
+      return {
+        done: true,
+        exit: { state: output, lastNode: cursor.node, outcome, steps },
+      };
+    }
+    return {
+      done: false,
+      cursor: { node: next, state: output, steps },
+      lastNode: cursor.node,
+      outcome,
+    };
+  }
+
+  /**
+   * Runs from `start` until {@link END} or a cooperative interruption
+   * (`signal`, `maxSteps`, or `onStep` returning `false`).
+   */
+  async resume(
+    start: Cursor<S>,
+    env: E,
+    options: ResumeOptions<S> = {}
+  ): Promise<ResumeResult<S>> {
+    this.checkCursor(start);
+    const { signal, maxSteps = Infinity, onStep } = options;
+    if (maxSteps !== Infinity && !(Number.isInteger(maxSteps) && maxSteps >= 0)) {
+      throw new RangeError(`maxSteps must be a non-negative integer or Infinity, got ${maxSteps}`);
+    }
+    let cursor = start;
+    let executed = 0;
+
+    while (true) {
+      if (signal?.aborted || executed >= maxSteps) {
+        return { done: false, cursor };
+      }
+
+      const res = await this.step(cursor, env);
+      executed += 1;
+
+      const cont = await onStep?.(res);
+      if (res.done) {
+        return { done: true, exit: res.exit };
+      }
+      cursor = res.cursor;
+      if (cont === false) {
+        return { done: false, cursor };
+      }
+    }
+  }
+
+  /** Rejects a cursor that does not fit this graph; returns its node's slot. */
+  private checkCursor(cursor: Cursor<S>): Slot<S, E> {
+    const slot = this.slots.get(cursor.node);
+    if (!slot) {
+      throw new Error(`unknown node '${cursor.node}'`);
+    }
+    if (!Number.isInteger(cursor.steps) || cursor.steps < 0) {
+      throw new Error(`invalid cursor steps '${String(cursor.steps)}'`);
+    }
+    return slot;
+  }
+
+  /**
    * Runs from the entry node until an outcome routed to {@link END}.
    * Nodes are loaded lazily, the first time they are reached.
    */
   async run(input: S, env: E): Promise<Exit<S>> {
-    let current = this.entry;
-    let state = input;
-    let steps = 0;
-
+    let cursor = this.cursor(input);
     while (true) {
-      const slot = this.slots.get(current)!;
-      slot.loaded ??= Promise.resolve(slot.load()).then(toFn);
-      const [output, outcome] = await (await slot.loaded)(state, env);
-      steps += 1;
-
-      if (!Object.hasOwn(slot.on, outcome)) {
-        throw new Error(`node '${current}' returned undeclared outcome '${outcome}'`);
-      }
-      const next = slot.on[outcome]!;
-      if (next === END) {
-        return { state: output, lastNode: current, outcome, steps };
-      }
-      state = output;
-      current = next;
+      const res = await this.step(cursor, env);
+      if (res.done) return res.exit;
+      cursor = res.cursor;
     }
   }
 }

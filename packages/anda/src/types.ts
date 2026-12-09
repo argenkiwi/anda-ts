@@ -51,6 +51,53 @@ export interface Exit<S> {
 }
 
 /**
+ * Execution position between node steps. Serializable only if `S` is plain
+ * data: class instances lose their prototype (methods, getters) when stored.
+ */
+export interface Cursor<S> {
+  /** Name of the next node to execute. */
+  node: string;
+  /** Input state to pass to `node`. */
+  state: S;
+  /** Cumulative number of node executions completed so far. */
+  steps: number;
+}
+
+/**
+ * Result of executing a single node via `Graph.step`.
+ */
+export type StepResult<S> =
+  | { done: true; exit: Exit<S> }
+  | { done: false; cursor: Cursor<S>; lastNode: string; outcome: string };
+
+/**
+ * Options for `Graph.resume`.
+ */
+export interface ResumeOptions<S> {
+  /** Stops cleanly before executing the next node once aborted. */
+  signal?: AbortSignal;
+  /** Maximum number of steps to execute in this invocation (defaults to Infinity). */
+  maxSteps?: number;
+  /**
+   * Invoked and awaited after each node transitions, before the next node starts.
+   * Use this to persist `result.cursor` (or clean up on `result.done`).
+   * Returning `false` pauses execution cleanly after the checkpoint.
+   *
+   * If it throws, `resume` rejects with that error even though the node has
+   * already run. Treat the last persisted cursor as current: recovering from
+   * it replays that node, so its side effects should be idempotent.
+   */
+  onStep?: (result: StepResult<S>) => void | boolean | Promise<void | boolean>;
+}
+
+/**
+ * Result of `Graph.resume`.
+ */
+export type ResumeResult<S> =
+  | { done: true; exit: Exit<S> }
+  | { done: false; cursor: Cursor<S> };
+
+/**
  * Error thrown when graph building fails.
  */
 export class BuildError extends Error {
