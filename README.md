@@ -136,3 +136,16 @@ bun run counter
 bun run countdown
 bun run doubler
 ```
+
+## Releases
+
+Every pull request into `main` must carry exactly one label declaring its semver impact:
+
+| Label | Effect on merge |
+| --- | --- |
+| `semver:patch` | `x.y.Z+1`, new release |
+| `semver:minor` | `x.Y+1.0`, new release |
+| `semver:major` | `X+1.0.0`, new release |
+| `semver:none` | no version change, no release (docs, CI, tests) |
+
+On merge, a workflow bumps the version in both `package.json` files, commits it, tags `vX.Y.Z` and creates a GitHub Release with generated notes.
